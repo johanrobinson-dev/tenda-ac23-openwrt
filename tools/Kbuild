@@ -1,0 +1,2 @@
+obj-m := k7sr.o
+ccflags-y := -I$(srctree)/drivers/spi -Wno-unused-function
