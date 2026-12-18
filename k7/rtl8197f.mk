@@ -74,7 +74,7 @@ define Device/speedefy_k7
   CVIMG_LOADER_START_ADDR := 0x80A00000
   CVIMG_CUSTOM_SIGNATURE := cs6c
   IMAGES := sysupgrade.bin kernel.bin rootfs.bin full.bin tftp-factory.bin
-  IMAGE/sysupgrade.bin := ac10-full | append-metadata
+  IMAGE/sysupgrade.bin := k7-tftp | append-metadata
   IMAGE/kernel.bin := append-kernel
   IMAGE/rootfs.bin := append-rootfs | rootfs-chksum
   IMAGE/full.bin := ac10-full

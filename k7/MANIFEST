@@ -9,6 +9,8 @@ config-6.18                                644  target/linux/rtl819x/rtl8197f/co
 banner                                     644  target/linux/rtl819x/base-files/etc/banner
 02_network                                 755  target/linux/rtl819x/base-files/etc/board.d/02_network
 07_k7_network                              755  target/linux/rtl819x/base-files/etc/uci-defaults/07_k7_network
+08_k7_lan_repair                           755  target/linux/rtl819x/base-files/etc/uci-defaults/08_k7_lan_repair
+09_k7_dhcp_default                         755  target/linux/rtl819x/base-files/etc/uci-defaults/09_k7_dhcp_default
 platform.sh                                644  target/linux/rtl819x/base-files/lib/upgrade/platform.sh
 k7-info                                    755  target/linux/rtl819x/base-files/usr/sbin/k7-info
 k7-tftp-image.py                           755  scripts/k7-tftp-image.py

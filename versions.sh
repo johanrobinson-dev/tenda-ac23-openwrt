@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Source revisions the Speedefy K7 / Tenda AC23 v1 image was built from (rev3, 2026-12-17).
+# Source revisions the Speedefy K7 / Tenda AC23 v1 images were built from (rev3 and rev4.1,
+# 2026-12-17; same pins for both).
 # The K7 files in k7/ go on top of a tree assembled for the Tenda AC10 port at these pins.
 
 OPENWRT_URL="https://github.com/openwrt/openwrt.git"
