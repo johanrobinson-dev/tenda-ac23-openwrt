@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Speedefy K7, flash v1 (wired only). Network defaults, adapted from the K7 readout image's
+# 07_k7_readout and the AC10's 06_switch_vlan_ids:
+# - switch_vlan 1 -> 9 (fid 0), ports '0 1 2 3 4 6t': VID 9 is the LAN group that the
+#   internal RTL8197F switch driver (rtl819x_eth.c, RTL_NASH_VID) forwards to the CPU.
+# - br-lan port eth0.1 -> eth0.9; no wan/wan6; static 192.168.3.1/24 (not 192.168.1.0/24, the
+#   home network's range); IPv6 link-local only.
+# - LAN MAC: the factory TENDA.lan_mac from the read-only "boot" partition (flash 0x20000, read
+#   exactly as the AC10's 06_switch_vlan_ids does), else 02:4b:37:00:00:01; set on eth0 and br-lan.
+# - dropbear on the LAN address only; hostname k7. No DHCP client or server in the image.
+
+. /lib/functions.sh
+
+case "$(board_name)" in
+	speedefy,k7) ;;
+	*) exit 0 ;;
+esac
+
+[ "$(uci -q get network.lan.device)" = "br-lan" ] || exit 0
+
+lan_mac=
+mtd=$(grep -m1 '"boot"' /proc/mtd | cut -d: -f1)
+if [ -n "$mtd" ]; then
+	lan_mac=$(dd if="/dev/$mtd" bs=4096 skip=32 count=4 2>/dev/null | tr '\0' '\n' |
+		sed -n 's/^TENDA\.lan_mac=//p' | head -n1 | tr 'A-F' 'a-f')
+fi
+case "$lan_mac" in
+	[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f])
+		;;
+	*)
+		lan_mac='02:4b:37:00:00:01'
+		;;
+esac
+
+k7_renumber() {
+	local sec="$1" vlan
+	config_get vlan "$sec" vlan
+	case "$vlan" in
+		1)
+			uci set network."$sec".vlan='9'
+			uci set network."$sec".fid='0'
+			uci set network."$sec".ports='0 1 2 3 4 6t'
+			;;
+		*)
+			uci delete network."$sec"
+			;;
+	esac
+}
+
+config_load network
+config_foreach k7_renumber switch_vlan
+
+for sec in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=device$/\1/p"); do
+	[ "$(uci -q get network."$sec".name)" = "br-lan" ] || continue
+	uci -q del_list network."$sec".ports='eth0.1'
+	uci -q del_list network."$sec".ports='eth0.9'
+	uci -q add_list network."$sec".ports='eth0.9'
+	uci set network."$sec".macaddr="$lan_mac"
+done
+
+# a device section that config_generate may have named after the old port (eth0.1)
+for sec in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=device$/\1/p"); do
+	[ "$(uci -q get network."$sec".name)" = "eth0.1" ] && uci set network."$sec".name='eth0.9'
+done
+
+uci set network.dev_eth0=device
+uci set network.dev_eth0.name='eth0'
+uci set network.dev_eth0.macaddr="$lan_mac"
+
+uci -q delete network.wan
+uci -q delete network.wan6
+uci -q delete network.lan.ip6assign
+uci -q delete network.globals.ula_prefix
+uci set network.lan.proto='static'
+uci set network.lan.ipaddr='192.168.3.1'
+uci set network.lan.netmask='255.255.255.0'
+uci commit network
+
+uci set system.@system[0].hostname='k7'
+uci commit system
+
+if uci -q get dropbear.@dropbear[0] >/dev/null; then
+	uci set dropbear.@dropbear[0].Interface='lan'
+	uci commit dropbear
+fi
+
+exit 0

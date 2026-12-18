@@ -1,0 +1,109 @@
+--- a/arch/mips/realtek/setup.c
++++ b/arch/mips/realtek/setup.c
+@@ -1,6 +1,7 @@
+ #include <linux/init.h>
+ #include <linux/kernel.h>
+ #include <linux/memblock.h>
++#include <linux/of.h>
+ #include <linux/of_platform.h>
+ #include <linux/of_address.h>
+ #include <linux/of_fdt.h>
+@@ -96,6 +97,48 @@
+ 
+ __iomem void *_sys_membase;
+ 
++#ifdef CONFIG_SOC_RTL8197F
++/*
++ * Speedefy K7: choose the switch management pins exactly as the stock kernel does.
++ *
++ * Stock init_83XX() (Tenda AC23 V16.03.09.17): bond = rtl819x_bond_option(), whose table maps
++ * package codes 4 and 5 to 5 and everything else to another value; bond 5 ->
++ * smi_init_83xx(7,6,0,7) = clock H0 (GPIO 56), data G7 (GPIO 55); otherwise
++ * smi_init(3,1,7) = clock D1 (GPIO 25), data D7 (GPIO 31). The device tree carries both as
++ * /switch (enabled) and /switch-d (disabled); for codes other than 4 and 5 the two are
++ * swapped here, right after the tree is unflattened and before any device is created.
++ */
++static struct property k7_sw_okay = {
++	.name = "status", .value = "okay", .length = sizeof("okay"),
++};
++static struct property k7_sw_off = {
++	.name = "status", .value = "disabled", .length = sizeof("disabled"),
++};
++
++static void __init k7_pick_switch_pins(void)
++{
++	u32 code = __raw_readl((void __iomem *)0xB800000C) & 0xf;
++	struct device_node *h0g7, *d1d7;
++
++	if (code == 4 || code == 5) {
++		pr_info("K7: package code %x -> switch SMI on H0/G7 (GPIO 56/55)\n", code);
++		return;
++	}
++
++	h0g7 = of_find_node_by_path("/switch");
++	d1d7 = of_find_node_by_path("/switch-d");
++	if (h0g7 && d1d7) {
++		of_update_property(h0g7, &k7_sw_off);
++		of_update_property(d1d7, &k7_sw_okay);
++		pr_info("K7: package code %x -> switch SMI on D1/D7 (GPIO 25/31)\n", code);
++	} else {
++		pr_err("K7: switch nodes not found - keeping H0/G7\n");
++	}
++	of_node_put(h0g7);
++	of_node_put(d1d7);
++}
++#endif
++
+ void __init device_tree_init(void)
+ {
+ 	struct device_node *np;
+@@ -118,6 +161,9 @@
+ 
+ 
+ #ifdef CONFIG_SOC_RTL8197F
++	if (of_machine_is_compatible("speedefy,k7"))
++		k7_pick_switch_pins();
++
+ 	/*
+ 	 * Открываем ядро свитча.
+ 	 *
+@@ -187,6 +233,39 @@
+ 		REG32(RTL_PIN_MUX_0800), REG32(RTL_PIN_MUX_0804),
+ 		REG32(RTL_PIN_MUX_0808), REG32(RTL_PIN_MUX_0834));
+ 
++	if (of_machine_is_compatible("speedefy,k7")) {
++		u32 package = REG32(0xB800000C);
++		u32 code = package & 0xf;
++
++		pr_info("K7 first-light: 000c=%08x package=%x 0838=%08x 0844=%08x 0100=%08x\n",
++			package, code, REG32(0xB8000838), REG32(0xB8000844),
++			REG32(RTL_PIN_MUX_0100));
++
++		/*
++		 * The stock kernel's init_83XX() for this board, plus the GPIO-function values its
++		 * rtl819x_gpio_mux() table gives the pins it then drives:
++		 *   0800 = 0, 0804 = 0, 0808 &= 0xFFF0FFFF (only on an 8197F, chip id 0x8197xxxx);
++		 *   H2 (switch reset)      : 0838 mask 0xF0000000 value 0x20000000;
++		 *   codes 4, 5: G7 + H0    : 0834 masks 0x0F000000 + 0x00F00000, values 0x03000000 + 0x00300000;
++		 *   other codes: D1 + D7   : 083C masks 0xF0000000 + 0x000000F0, values 0x50000000 + 0x00000070.
++		 * 0844 (LED pin E1) and 0100 are not written on a K7.
++		 */
++		REG32(0xB8000800) = 0;
++		REG32(0xB8000804) = 0;
++		if ((REG32(0xB8000000) & 0xFFFFF000) == 0x81970000)
++			REG32(0xB8000808) &= 0xFFF0FFFF;
++		REG32(0xB8000838) = (REG32(0xB8000838) & 0x0FFFFFFF) | 0x20000000;
++		if (code == 4 || code == 5)
++			REG32(0xB8000834) = (REG32(0xB8000834) & 0xF00FFFFF) | 0x03300000;
++		else
++			REG32(0xB800083C) = (REG32(0xB800083C) & 0x0FFFFF0F) | 0x50000070;
++
++		pr_info("K7: after 0800=%08x 0804=%08x 0808=%08x 0834=%08x 0838=%08x 083c=%08x\n",
++			REG32(0xB8000800), REG32(0xB8000804), REG32(0xB8000808),
++			REG32(0xB8000834), REG32(0xB8000838), REG32(0xB800083C));
++		return 0;
++	}
++
+ 	REG32(RTL_PIN_MUX_0800) = 0x00000000;
+ 	REG32(RTL_PIN_MUX_0804) = 0x00000000;
+ 	REG32(RTL_PIN_MUX_0808) = 0x00000660;

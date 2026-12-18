@@ -1,0 +1,99 @@
+From: Tenda AC10 (RTL8197F-VG) port
+Subject: [PATCH] mtd: spi-nor: add Bohong/Boya BH25Q64 (0x684017) with SPI_NOR_SKIP_SFDP
+
+Bohong BH25Q64 / Boya BY25Q64 (JEDEC ID 0x684017, 8MB, uniform 4KB/64KB erase)
+is installed on Tenda AC10 (RTL8197F-VG). Realtek's spi-sheipa controller does
+not support SFDP reads (cmd 0x5A) and hangs the kernel if SFDP probing runs,
+so declare static geometry with SPI_NOR_SKIP_SFDP.
+
+K7 rev3 (2026-12-17): the Speedefy K7 / Tenda AC23 bootloader write-protects
+the whole chip (SR1 BP2..BP0 = 0x1c) on every boot. Add lock support, mark the
+protection volatile so the core unlocks the chip at probe, and use the one-byte
+WRSR form, the only one spi-sheipa can send.
+
+diff -ruN linux-6.18.66.orig/drivers/mtd/spi-nor/boya.c linux-6.18.66/drivers/mtd/spi-nor/boya.c
+--- a/drivers/mtd/spi-nor/boya.c	1970-01-01 05:30:00.000000000 +0530
++++ b/drivers/mtd/spi-nor/boya.c	2026-12-17 20:24:04.000000000 -0500
+@@ -0,0 +1,49 @@
++// SPDX-License-Identifier: GPL-2.0
++#include <linux/mtd/spi-nor.h>
++
++#include "core.h"
++
++/*
++ * Speedefy K7 / Tenda AC23 v1: the bootloader sets BP2..BP0 (SR1 = 0x1c,
++ * the whole chip protected) on every boot, and the stock kernel unlocks
++ * before it writes. Without lock support here every erase and program from
++ * Linux is silently ignored by the chip. So: give the core lock support
++ * (Winbond-style SR1: SRP0 SEC TB BP2 BP1 BP0 WEL WIP), and mark the
++ * protection volatile, because it comes back at every boot, so that
++ * CONFIG_MTD_SPI_NOR_SWP_DISABLE_ON_VOLATILE unlocks the chip at probe.
++ *
++ * spi-sheipa cannot read SR2 (no 0x35) and sends one status byte per WRSR,
++ * so use the one-byte WRSR form. On this board SR2 is 0x00 (QE=0, SRP1=0),
++ * so the one-byte form cannot clear anything that is set. Checked on unit 1
++ * on 2026-12-17: SR1=0x1c SR2=0x00 SR3=0x00 at boot, and a one-byte WRSR of
++ * 0x00 made the chip writable.
++ */
++static int bh25q64_late_init(struct spi_nor *nor)
++{
++	nor->flags &= ~SNOR_F_HAS_16BIT_SR;
++	return 0;
++}
++
++static const struct spi_nor_fixups bh25q64_fixups = {
++	.late_init = bh25q64_late_init,
++};
++
++static const struct flash_info boya_parts[] = {
++	/* Bohong / Boya Microelectronics */
++	{
++		.id = SNOR_ID(0x68, 0x40, 0x17),
++		.name = "bh25q64",
++		.size = SZ_8M,
++		.flags = SPI_NOR_HAS_LOCK | SPI_NOR_HAS_TB |
++			 SPI_NOR_SWP_IS_VOLATILE,
++		.no_sfdp_flags = SPI_NOR_SKIP_SFDP | SECT_4K |
++				 SPI_NOR_DUAL_READ | SPI_NOR_QUAD_READ,
++		.fixups = &bh25q64_fixups,
++	},
++};
++
++const struct spi_nor_manufacturer spi_nor_boya = {
++	.name = "boya",
++	.parts = boya_parts,
++	.nparts = ARRAY_SIZE(boya_parts),
++};
+diff -ruN linux-6.18.66.orig/drivers/mtd/spi-nor/core.c linux-6.18.66/drivers/mtd/spi-nor/core.c
+--- a/drivers/mtd/spi-nor/core.c	2026-12-07 13:39:14.606784787 +0530
++++ b/drivers/mtd/spi-nor/core.c	2026-12-07 13:39:14.696785886 +0530
+@@ -1964,6 +1964,7 @@
+ 	&spi_nor_winbond,
+ 	&spi_nor_xmc,
+ 	&spi_nor_xtx,
++	&spi_nor_boya,
+ };
+ 
+ static const struct flash_info spi_nor_generic_flash = {
+diff -ruN linux-6.18.66.orig/drivers/mtd/spi-nor/core.h linux-6.18.66/drivers/mtd/spi-nor/core.h
+--- a/drivers/mtd/spi-nor/core.h	2026-12-07 13:39:14.607208015 +0530
++++ b/drivers/mtd/spi-nor/core.h	2026-12-07 13:39:14.697343629 +0530
+@@ -605,6 +605,7 @@
+ extern const struct spi_nor_manufacturer spi_nor_winbond;
+ extern const struct spi_nor_manufacturer spi_nor_xmc;
+ extern const struct spi_nor_manufacturer spi_nor_xtx;
++extern const struct spi_nor_manufacturer spi_nor_boya;
+ 
+ extern const struct attribute_group *spi_nor_sysfs_groups[];
+ 
+diff -ruN linux-6.18.66.orig/drivers/mtd/spi-nor/Makefile linux-6.18.66/drivers/mtd/spi-nor/Makefile
+--- a/drivers/mtd/spi-nor/Makefile	2026-12-07 13:39:14.605837465 +0530
++++ b/drivers/mtd/spi-nor/Makefile	2026-12-07 13:39:14.693343401 +0530
+@@ -15,6 +15,7 @@
+ spi-nor-objs			+= winbond.o
+ spi-nor-objs			+= xmc.o
+ spi-nor-objs			+= xtx.o
++spi-nor-objs			+= boya.o
+ spi-nor-$(CONFIG_DEBUG_FS)	+= debugfs.o
+ obj-$(CONFIG_MTD_SPI_NOR)	+= spi-nor.o
+ 

@@ -1,0 +1,33 @@
+#!/bin/sh
+
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+
+case "$(board_name)" in
+tenda,ac10-vg)
+	# Tenda AC10 (RTL8367RB-VB) Dumb AP + 5-port Gigabit switch:
+	# All 5 RJ45 ports (0..4) + CPU RGMII (6t) in a single LAN VLAN (renumbered 1 -> 9 in 06_switch_vlan_ids).
+	ucidef_add_switch "switch0" \
+		"0:lan" "1:lan" "2:lan" "3:lan" "4:lan" "6t@eth0"
+	ucidef_set_interface "lan" protocol "dhcp"
+	;;
+speedefy,k7)
+	# Speedefy K7 (flash v1, wired only): all five RJ45 ports (0..4) + CPU RGMII (6t) in one
+	# LAN VLAN, renumbered 1 -> 9 by uci-defaults/07_k7_network (same scheme as the AC10 case).
+	# Static LAN only: no WAN, no DHCP client or server.
+	ucidef_add_switch "switch0" \
+		"0:lan" "1:lan" "2:lan" "3:lan" "4:lan" "6t@eth0"
+	ucidef_set_interface "lan" protocol "static" ipaddr "192.168.3.1" netmask "255.255.255.0"
+	;;
+*)
+	ucidef_add_switch "switch0" \
+		"1:lan" "2:lan" "3:lan" "4:lan" "0:wan" "6t@eth0"
+	ucidef_set_interface "wan" protocol "dhcp"
+	ucidef_set_interface "lan" protocol "static" ipaddr "192.168.1.1" netmask "255.255.255.0"
+	;;
+esac
+
+board_config_flush
+
+exit 0

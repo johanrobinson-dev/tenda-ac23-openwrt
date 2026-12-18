@@ -1,0 +1,34 @@
+#!/bin/sh
+# K7 info report. Read-only: it only reads /proc, the kernel log, the switch status and the
+# read-only flash nodes (/dev/mtdNro). It writes nothing to the flash or the hardware.
+
+echo "== /proc/mtd"
+cat /proc/mtd
+
+echo
+echo "== kernel K7 lines"
+dmesg | grep 'K7 '
+
+echo
+echo "== package code / pins"
+dmesg | grep -E 'K7( first-light)?: '
+
+echo
+echo "== switch0 (summary of 'swconfig dev switch0 show')"
+if command -v swconfig >/dev/null 2>&1; then
+	swconfig dev switch0 show 2>&1 | grep -E '^(Global|Port|VLAN) |link:|ports:|pvid:'
+else
+	echo "swconfig not present"
+fi
+
+echo
+echo "== SHA-256 of every flash partition (read-only nodes)"
+sed -n 's/^\(mtd[0-9][0-9]*\): \([0-9a-f]*\) [0-9a-f]* "\(.*\)"$/\1 \2 \3/p' /proc/mtd |
+while read -r dev size name; do
+	if [ -c "/dev/${dev}ro" ]; then
+		sum=$(sha256sum < "/dev/${dev}ro" | cut -d' ' -f1)
+		echo "$sum  /dev/${dev}ro  $name  0x$size bytes"
+	else
+		echo "missing /dev/${dev}ro ($name)"
+	fi
+done

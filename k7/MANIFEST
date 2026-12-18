@@ -1,0 +1,14 @@
+# K7 files: name in this folder, mode, path in the OpenWrt tree
+Makefile.rtl819x                           644  target/linux/rtl819x/Makefile
+Makefile.image                             644  target/linux/rtl819x/image/Makefile
+rtl8197f.mk                                644  target/linux/rtl819x/image/rtl8197f.mk
+rtl8197f_speedefy_k7.dts                   644  target/linux/rtl819x/dts/rtl8197f_speedefy_k7.dts
+487-bohong-bh25q64-skip-sfdp.patch         644  target/linux/rtl819x/patches-6.18/487-bohong-bh25q64-skip-sfdp.patch
+790-k7-skip-unverified-board-init.patch    644  target/linux/rtl819x/patches-6.18/790-k7-skip-unverified-board-init.patch
+config-6.18                                644  target/linux/rtl819x/rtl8197f/config-6.18
+banner                                     644  target/linux/rtl819x/base-files/etc/banner
+02_network                                 755  target/linux/rtl819x/base-files/etc/board.d/02_network
+07_k7_network                              755  target/linux/rtl819x/base-files/etc/uci-defaults/07_k7_network
+platform.sh                                644  target/linux/rtl819x/base-files/lib/upgrade/platform.sh
+k7-info                                    755  target/linux/rtl819x/base-files/usr/sbin/k7-info
+k7-tftp-image.py                           755  scripts/k7-tftp-image.py

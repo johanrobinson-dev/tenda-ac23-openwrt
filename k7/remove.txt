@@ -1,0 +1,12 @@
+target/linux/rtl819x/base-files/etc/init.d/rtl819x-hwnat
+target/linux/rtl819x/base-files/etc/init.d/rtl819x-hwnat-gate
+target/linux/rtl819x/base-files/etc/init.d/rx23302-led
+target/linux/rtl819x/base-files/etc/rc.button/reset
+target/linux/rtl819x/base-files/etc/uci-defaults/05_enable_flow_offloading
+target/linux/rtl819x/base-files/etc/uci-defaults/08-wireless-config
+target/linux/rtl819x/base-files/etc/uci-defaults/99-rx23302-leds
+target/linux/rtl819x/base-files/lib/netifd/wireless/rtl8192cd.sh
+target/linux/rtl819x/base-files/lib/wifi/rtl8192cd.sh
+target/linux/rtl819x/base-files/usr/sbin/ts7022-roaming
+target/linux/rtl819x/base-files/usr/sbin/wifi-qos-tbf
+target/linux/rtl819x/base-files/usr/share/nftables.d/table-post/20-rx23302-flowtable-eth0.nft

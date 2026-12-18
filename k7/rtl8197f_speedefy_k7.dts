@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Speedefy K7 (Tenda AC23 v1 design, board 10041361 V1.1) - wired OpenWrt, flash-resident.
+ *
+ * Design: Claude (lead), 2026-12-17. NOT verified on hardware. First install is over the LAN
+ * through the bootloader's recovery mode (cs6c image burned at 0x30000), as on the Tenda AC10.
+ *
+ * Flash layout = the Tenda AC10 port's, except that the K7's stock settings sectors at
+ * 0x7e0000/0x7f0000 are kept and read-only, so rootfs_data ends at 0x7e0000.
+ *
+ * Switch pins: the stock kernel uses H0/G7 for SoC package codes 4 and 5 and D1/D7 for every
+ * other code (stock init_83XX: smi_init_83xx(7,6,0,7) vs smi_init(3,1,7)). Both are described
+ * below; arch/mips/realtek/setup.c reads the package code in device_tree_init() and enables
+ * exactly one of the two nodes before any device is created. Reset is H2 (GPIO 58) in both.
+ *
+ * No LEDs and no buttons: their K7 pins are unknown, and a wrongly mapped reset button can
+ * reboot or factory-reset the router by itself.
+ */
+
+/dts-v1/;
+
+#include "RTL8197FVG.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	compatible = "speedefy,k7", "realtek,rtl8197f-soc";
+	model = "Speedefy K7 (wired, unverified)";
+
+	memory@0 {
+		device_type = "memory";
+		/* 64 MB: the stock kernel's size for package codes 4, 5, 10 and 11 */
+		reg = <0x0 0x04000000>;
+	};
+
+	chosen {
+		/* stock kernel: console=ttyS0,115200; UART at 0x18147000, 100 MHz */
+		bootargs = "console=ttyS0,115200";
+	};
+
+	/* package codes 4, 5: clock H0 (GPIO 56), data G7 (GPIO 55) - same as the AC10 */
+	switch0: switch {
+		compatible = "realtek,rtl8367b";
+		sck-gpios = <&gpio1 24 GPIO_ACTIVE_HIGH>;
+		sda-gpios = <&gpio1 23 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio1 26 GPIO_ACTIVE_LOW>;
+		realtek,cpu-port = <6>;
+		/* stock kernel: RGMII, tx delay 0, rx delay 5 (2 without SSC), forced 1000 full */
+		realtek,extif = <6 0 5 1 1 1 1 1 1 2>;
+		status = "okay";
+	};
+
+	/* every other package code: clock D1 (GPIO 25), data D7 (GPIO 31) */
+	switch0_d: switch-d {
+		compatible = "realtek,rtl8367b";
+		sck-gpios = <&gpio0 25 GPIO_ACTIVE_HIGH>;
+		sda-gpios = <&gpio0 31 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio1 26 GPIO_ACTIVE_LOW>;
+		realtek,cpu-port = <6>;
+		realtek,extif = <6 0 5 1 1 1 1 1 1 2>;
+		status = "disabled";
+	};
+};
+
+&ethernet {
+	status = "okay";
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&gpio1 {
+	status = "okay";
+};
+
+&spi0 {
+	status = "okay";
+
+	flash@0 {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+
+		/* single-wire access only: no bus-width properties, so no quad-enable write */
+		spi-max-frequency = <15000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			/* bootloader 0x0-0x20000 + factory data (MACs, RF calibration) 0x20000-0x30000 */
+			partition@0 {
+				label = "boot";
+				reg = <0x000000 0x030000>;
+				read-only;
+			};
+
+			partition@30000 {
+				label = "kernel";
+				reg = <0x030000 0x240000>;
+			};
+
+			partition@270000 {
+				label = "rootfs";
+				reg = <0x270000 0x390000>;
+			};
+
+			partition@600000 {
+				label = "rootfs_data";
+				reg = <0x600000 0x1e0000>;
+			};
+
+			/* stock firmware's own settings and their backup - kept, never written */
+			partition@7e0000 {
+				label = "cfm";
+				reg = <0x7e0000 0x010000>;
+				read-only;
+			};
+
+			partition@7f0000 {
+				label = "cfm_backup";
+				reg = <0x7f0000 0x010000>;
+				read-only;
+			};
+		};
+	};
+};
