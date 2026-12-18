@@ -1,7 +1,7 @@
  ----------------------------------------------------------------
-  Boneyard K7 — OpenWrt on Speedefy K7 (wired, unverified)
+  Boneyard K7 — OpenWrt on Speedefy K7 (wired, rev4.1)
  ----------------------------------------------------------------
-  LAN 192.168.3.1/24 (static; no DHCP, no WiFi, no firewall)
+  LAN 192.168.3.1/24 (static); no WiFi yet; router role set by config
   first login: run passwd
   Read-only hardware report: k7-info
  ----------------------------------------------------------------

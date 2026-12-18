@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Speedefy K7: dnsmasq is in the image for the router role, but the bench LAN gets no DHCP until
+# a role turns it on (the manager sets dhcp.<net>.ignore per network). Acts once per dhcp
+# configuration: the mark lives in that configuration (dhcp.@dnsmasq[0].k7_defaults), so a fresh
+# one from the package gets 'ignore' on lan, and one kept through a sysupgrade is left alone.
+
+. /lib/functions.sh
+
+case "$(board_name)" in
+	speedefy,k7) ;;
+	*) exit 0 ;;
+esac
+
+uci -q get dhcp.@dnsmasq[0] >/dev/null || exit 0
+[ "$(uci -q get dhcp.@dnsmasq[0].k7_defaults)" = "1" ] && exit 0
+
+uci -q get dhcp.lan >/dev/null && uci set dhcp.lan.ignore='1'
+uci set dhcp.@dnsmasq[0].k7_defaults='1'
+uci commit dhcp
+
+exit 0

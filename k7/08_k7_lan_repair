@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Speedefy K7: put the LAN's switch VLAN back if a configuration lost it.
+#
+# rev4's 07_k7_network deleted VLAN 9 when it ran a second time (uci-defaults run again after
+# a sysupgrade that keeps the settings). The LAN bridge then sits on eth0.9 with no switch
+# VLAN behind it, and no port reaches the CPU. This script adds VLAN 9 back (ports
+# '0 1 2 3 4 6t', fid 0) only when br-lan uses eth0.9 and no switch_vlan carries VLAN 9.
+# Otherwise it changes nothing except the k7_defaults mark that 07_k7_network looks for.
+
+. /lib/functions.sh
+
+case "$(board_name)" in
+	speedefy,k7) ;;
+	*) exit 0 ;;
+esac
+
+k7_uses_eth09=
+for sec in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=device$/\1/p"); do
+	[ "$(uci -q get network."$sec".name)" = "br-lan" ] || continue
+	case " $(uci -q get network."$sec".ports) " in
+		*" eth0.9 "*) k7_uses_eth09=1 ;;
+	esac
+done
+[ -n "$k7_uses_eth09" ] || exit 0
+
+k7_has_vlan9=
+k7_find_vlan9() {
+	local vlan
+	config_get vlan "$1" vlan
+	[ "$vlan" = "9" ] && k7_has_vlan9=1
+}
+config_load network
+config_foreach k7_find_vlan9 switch_vlan
+
+if [ -z "$k7_has_vlan9" ]; then
+	sw=$(uci -q show network | sed -n "s/^network\.\([^.=]*\)=switch$/\1/p" | head -n1)
+	swname=
+	[ -n "$sw" ] && swname=$(uci -q get network."$sw".name)
+	[ -n "$swname" ] || swname=switch0
+	sec=$(uci add network switch_vlan)
+	uci set network."$sec".device="$swname"
+	uci set network."$sec".vlan='9'
+	uci set network."$sec".fid='0'
+	uci set network."$sec".ports='0 1 2 3 4 6t'
+	logger -t k7 "08_k7_lan_repair: switch VLAN 9 was missing, added it back"
+fi
+
+uci -q get network.globals >/dev/null || uci set network.globals=globals
+uci set network.globals.k7_defaults='1'
+uci commit network
+
+exit 0

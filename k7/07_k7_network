@@ -8,7 +8,12 @@
 #   home network's range); IPv6 link-local only.
 # - LAN MAC: the factory TENDA.lan_mac from the read-only "boot" partition (flash 0x20000, read
 #   exactly as the AC10's 06_switch_vlan_ids does), else 02:4b:37:00:00:01; set on eth0 and br-lan.
-# - dropbear on the LAN address only; hostname k7. No DHCP client or server in the image.
+# - dropbear on the LAN address only; hostname k7.
+#
+# Runs once per configuration. uci-defaults run again after every sysupgrade that keeps the
+# settings, so a converted configuration is marked (network.globals.k7_defaults=1) and left
+# alone, and a switch that already has VLAN 9 is never touched. rev4 had neither check: on its
+# second run it deleted VLAN 9 and cut every port off from the CPU (08_k7_lan_repair puts it back).
 
 . /lib/functions.sh
 
@@ -17,6 +22,7 @@ case "$(board_name)" in
 	*) exit 0 ;;
 esac
 
+[ "$(uci -q get network.globals.k7_defaults)" = "1" ] && exit 0
 [ "$(uci -q get network.lan.device)" = "br-lan" ] || exit 0
 
 lan_mac=
@@ -32,6 +38,13 @@ case "$lan_mac" in
 		lan_mac='02:4b:37:00:00:01'
 		;;
 esac
+
+k7_has_vlan9=
+k7_find_vlan9() {
+	local vlan
+	config_get vlan "$1" vlan
+	[ "$vlan" = "9" ] && k7_has_vlan9=1
+}
 
 k7_renumber() {
 	local sec="$1" vlan
@@ -49,7 +62,9 @@ k7_renumber() {
 }
 
 config_load network
-config_foreach k7_renumber switch_vlan
+config_foreach k7_find_vlan9 switch_vlan
+# Only a freshly generated switch setup (VLAN 1, maybe 2) is renumbered.
+[ -n "$k7_has_vlan9" ] || config_foreach k7_renumber switch_vlan
 
 for sec in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=device$/\1/p"); do
 	[ "$(uci -q get network."$sec".name)" = "br-lan" ] || continue
@@ -75,10 +90,19 @@ uci -q delete network.globals.ula_prefix
 uci set network.lan.proto='static'
 uci set network.lan.ipaddr='192.168.3.1'
 uci set network.lan.netmask='255.255.255.0'
+uci -q get network.globals >/dev/null || uci set network.globals=globals
+uci set network.globals.k7_defaults='1'
 uci commit network
 
 uci set system.@system[0].hostname='k7'
 uci commit system
+
+# dnsmasq (rev4 and later) is in the image for the router role, but the bench LAN gets no DHCP
+# until a role turns it on (the manager sets dhcp.<net>.ignore per network).
+if uci -q get dhcp.lan >/dev/null; then
+	uci set dhcp.lan.ignore='1'
+	uci commit dhcp
+fi
 
 if uci -q get dropbear.@dropbear[0] >/dev/null; then
 	uci set dropbear.@dropbear[0].Interface='lan'
